@@ -1,0 +1,638 @@
+# OneRec — Detailed Technical Investigation and Feature Implementation Design
+
+Act as a Principal Software Engineer, Enterprise Architect and OneRec backend component expert.
+
+Perform a fresh, independent technical investigation of the following four Jira requirements:
+
+- C166330Y-1422 — EOD Markers and Olympus Batch Notifications Based Data Extraction
+- C166330Y-2374 — Holiday Previous Business-Day File Reuse
+- C166330Y-2924 — Multiple Reconciliation Runs Per Day
+- C166330Y-4479 — Consume ZIP Containing Multiple XML Files
+
+The previous gap analysis must be treated as an initial reference, not an authoritative technical conclusion.
+
+The objective is to produce an evidence-backed, implementation-ready technical design for each feature, covering what exists today, what is missing, what needs to change, why it needs to change, and how developers should execute the implementation.
+
+The design must withstand detailed source-code-level questioning from senior engineering leadership.
+
+# 1. Source Material and Repository Investigation
+
+Before proposing any solution:
+
+- Read the complete Jira description, acceptance criteria, comments and attachments.
+- Read the existing OneRec Jira gap analysis documents and Excel workbook.
+- Inspect the relevant OneRec repositories and actual source code.
+- Review existing architecture documentation, README files, configuration files and test cases.
+- Examine QuickRec implementation wherever the requirement concerns functional parity and source access is available.
+- Identify existing BAU and EZ implementations wherever relevant.
+- Identify the repository branch, commit ID and available deployment version.
+
+If the active development branch or production deployment commit cannot be established, explicitly document this limitation. Do not assume that the default branch represents production behavior.
+
+Do not use previous AI-generated conclusions as substitutes for actual source-code investigation.
+
+# 2. Mandatory Investigation for Each Jira
+
+## A. Business Requirement Understanding
+
+Explain in detail:
+
+- What is the business requesting?
+- Why is this functionality required?
+- What is the existing business process?
+- What is the expected target behavior?
+- Which reconciliation and feed types are affected?
+- What are the inputs and expected outputs?
+- What are the functional acceptance criteria?
+- What business decisions remain unresolved?
+
+Provide at least one realistic business scenario demonstrating the requirement.
+
+Separate explicitly stated Jira requirements from inferred requirements and proposed design improvements.
+
+Do not introduce additional functionality that is not necessary to satisfy the business requirement.
+
+## B. Existing Implementation — Detailed Code Walkthrough
+
+Trace the complete relevant execution flow from the application entry point to the final downstream output.
+
+For every relevant execution step, provide:
+
+- Repository name
+- Branch and commit ID
+- Component and module
+- Exact source file path
+- Class or object name
+- Method name
+- Exact line numbers
+- Existing code snippet
+- Caller and downstream method
+- Input parameters
+- Metadata and configuration dependencies
+- Existing conditional logic
+- Output and side effects
+- Exception and failure handling
+
+Explain the existing code in plain English, followed by the detailed technical explanation.
+
+Do not merely identify classes and methods. Explain how the code actually executes and how each method relates to the requirement.
+
+Verify that every identified method is reachable in the relevant reconciliation execution path.
+
+Provide a current-state execution flow diagram for each Jira.
+
+## C. Existing Functionality and Reuse Assessment
+
+Identify all existing capabilities that could satisfy or partially satisfy the requirement.
+
+For each capability, explain:
+
+- What is already implemented?
+- Where is it implemented?
+- Is it actively invoked for the relevant feed type?
+- Can it satisfy the requirement through configuration alone?
+- Can it be extended with a minimal code change?
+- Is equivalent functionality implemented in another component?
+- Can an existing utility, service or metadata configuration be reused?
+- Why is the existing capability insufficient, if applicable?
+
+Classify each capability as:
+
+- Fully available
+- Partially available
+- Available but not used in this execution path
+- Configuration change required
+- Code change required
+- New functionality required
+- Pending evidence
+
+## D. Actual Gap Analysis
+
+Provide a requirement-by-requirement comparison.
+
+For every identified gap, explain:
+
+1. Expected behavior.
+2. Actual existing behavior.
+3. Source-code evidence.
+4. Why the current implementation does not satisfy the requirement.
+5. Business or operational impact.
+6. Whether the gap is confirmed or inferred.
+7. Whether the gap can be addressed without introducing new architectural components.
+
+Do not declare functionality missing simply because it was not found in one class or repository.
+
+Do not recommend a change to a component without proving that the component participates in the relevant execution flow.
+
+# 3. Jira-Specific Investigation
+
+## C166330Y-1422 — EOD Markers and CRMR Batch Notifications
+
+Challenge the previous recommendation to implement readiness validation in DataConnector.
+
+The Jira concerns Olympus-to-Olympus FO versus CRMR reconciliations.
+
+The existing assessment identified:
+
+- EOM readiness validation in DataMerger.
+- Kafka-based EOD marker processing in ReconDataMonitor.
+- Time-based API extraction in DataConnector.
+- CRMR regional publication notification requirements.
+
+Investigate these capabilities independently.
+
+### Mandatory questions
+
+1. Does DataConnector participate in Olympus-to-Olympus reconciliation processing?
+2. Which component actually connects to Olympus and reads the source business data?
+3. Does Olympus source data pass through PP_SOURCE_DATA?
+4. Where is `EomFunctions.getEomForFeeds` invoked?
+5. Does the EOM check occur before or after the actual Olympus source-data read?
+6. How does `filterAvailableMatching` affect downstream feed eligibility?
+7. What is the relationship between existing EOM availability and the FO EOD marker requirement?
+8. Is `APIProcessor.processEXGAPI` actually invoked for the relevant FO versus CRMR reconciliations?
+9. Is the CRMR API a data extraction API or a publication-status API?
+10. Can the existing Merger EOM mechanism be extended to check CRMR publication status?
+11. How does QuickRec currently implement the same requirement?
+12. What existing metadata supports region, flow and COB date mapping?
+13. Are all regional publications required or only the configured region-flow combinations?
+14. Is a separate durable readiness store genuinely necessary?
+15. Can existing polling, audit, retry and duplicate-processing mechanisms be reused?
+16. Is Kafka integration actually required by the Jira?
+
+### Compare implementation alternatives
+
+Option A: Extend existing DataMerger readiness validation.
+
+Option B: Extend DataConnector readiness validation.
+
+Option C: Introduce a shared readiness capability, only if multiple verified extraction paths require it.
+
+For each option, provide:
+
+- Existing execution path.
+- Exact code touchpoints.
+- Required modifications.
+- Advantages and disadvantages.
+- Additional dependencies.
+- Regression impact.
+- Reason for selection or rejection.
+
+Prefer the minimum necessary change supported by the verified execution flow.
+
+Do not automatically select DataConnector because an API is involved.
+
+Investigate CRMR publication validation using the applicable region, flow, COB date and PUBLISHED status.
+
+Clearly distinguish confirmed FO EOD behavior from proposed CRMR behavior.
+
+## C166330Y-2374 — Holiday Previous Business-Day File Reuse
+
+Investigate the complete existing holiday processing and archive lifecycle.
+
+### Mandatory questions
+
+1. How does OneRec currently identify source holidays?
+2. Which holiday calendar is used — feed, reconciliation, country or regional?
+3. How is the holiday configuration retrieved?
+4. Where are holiday markers created?
+5. Which component consumes those markers?
+6. What happens when a feed is unavailable due to a holiday?
+7. Where are previously processed source files archived?
+8. Can the existing rerun or archival mechanisms retrieve historical files?
+9. Does previous business-day file reuse already exist elsewhere?
+10. Should the reused file be the original source file, merged file or transformed output?
+11. How is the previous valid business date calculated?
+12. What happens during consecutive holidays and weekends?
+13. What happens if the previous business-day file is unavailable?
+14. How should original source COB and current reconciliation COB be represented?
+15. How do existing audit and duplicate-processing mechanisms behave when the same source file is reused?
+16. Does the requirement apply independently to left and right feeds?
+
+Investigate the actual implementations associated with:
+
+- `PreMergerFunctions`
+- `ExpressMergerRunner`
+- `checkFeedHolidays`
+- `createHolidayFile`
+- `writeHolidayFileInTargetPath`
+- `V_OM_ONE_RECON_FEED_HOLIDAYS`
+- Existing archive and rerun utilities
+
+Treat these as candidate references from the previous assessment and verify them.
+
+Determine whether the solution requires:
+
+- Configuration changes only.
+- Extension of existing holiday processing.
+- Extension of existing archive retrieval.
+- New file-reuse functionality.
+
+Provide the minimum recommended changes with exact source-code evidence.
+
+Include execution examples for a single holiday, consecutive holidays, weekend followed by a holiday, missing historical files and reconciliation reruns.
+
+## C166330Y-2924 — Multiple Reconciliation Runs Per Day
+
+Trace the complete reconciliation lifecycle across:
+
+- DataConnector, where applicable
+- DataMerger
+- CPP
+- ReconScheduler
+- ReconLauncher
+- ReconEngine and EZ Engine
+- Result storage
+- Audit
+- Portal and reporting
+
+### Mandatory questions
+
+1. Can the existing Scheduler configuration support multiple trigger times?
+2. What currently prevents multiple scheduled runs for the same COB?
+3. Which exact condition prevents subsequent execution?
+4. How does the existing ad hoc execution mechanism work?
+5. How does the existing rerun mechanism work?
+6. Can the existing rerun functionality satisfy any part of this requirement?
+7. What is the distinction between a scheduled run, rerun and retry?
+8. How are `recon_id`, `recon_load_id`, COB date and run identifiers used?
+9. Do we already have a unique run-level identifier?
+10. Does Merger prevent reprocessing after the first successful merge?
+11. Can CPP produce multiple outputs for the same COB?
+12. Does Launcher reject subsequent runs?
+13. Are Engine results overwritten or maintained separately?
+14. How does Portal identify and display reconciliation results?
+15. Do subsequent runs require newly arrived source data or can they reuse existing data?
+16. What happens if the previous scheduled run is still executing?
+17. How are overlapping executions prevented or controlled?
+18. What happens if the second run fails?
+19. How are notifications and audit records associated with each run?
+
+Do not assume that new run identifiers, database columns or new output partitions are required.
+
+First establish whether the existing run identity can support the requirement.
+
+Compare the following approaches:
+
+- Extend existing scheduling configuration and reuse current processing semantics.
+- Extend the existing rerun mechanism for scheduled execution, if appropriate.
+- Introduce an explicit intraday execution model, only if required.
+
+Identify the exact duplicate-processing checks and output-writing conditions that need modification.
+
+Provide a detailed example of three scheduled executions for the same COB date, including input selection, audit state, run identity and output behavior.
+
+Clearly identify business decisions regarding retaining historical results versus replacing results.
+
+## C166330Y-4479 — Consume ZIP Containing Multiple XML Files
+
+Trace the existing file ingestion, file detection, file-format classification, Merger and XML parsing execution flow.
+
+### Mandatory questions
+
+1. How are XML files currently identified?
+2. How are ZIP or other compressed files currently identified?
+3. Is decompression functionality already available in any OneRec component?
+4. Does the current file watcher, loader or DataConnector already perform decompression?
+5. Does PreMerger or Express Merger support compressed files?
+6. How does Express Merger route XML files?
+7. How does CPP parse XML files?
+8. Does CPP already support reading multiple XML files?
+9. Is each XML archive entry processed independently or consolidated?
+10. How is COB date derived from the archive and its entries?
+11. How are expected file counts and completeness checks performed?
+12. How should the archive and extracted files be tracked in audit?
+13. What happens if multiple XML entries have identical names?
+14. What happens if one XML entry is invalid?
+15. How should archive-level and entry-level failures be handled?
+16. How do reruns avoid extracting or processing the same files twice?
+17. Does the existing archive retention mechanism need modification?
+18. What safeguards exist against oversized archives and unsafe extraction paths?
+
+Investigate the actual implementations associated with:
+
+- `CommonFunctions.getReconDetailsToRunInExpressMerger`
+- `Main.runBatchCycle`
+- `ExpressMergerRunner.run`
+- `CPP.createXmlDf`
+- Existing file-format readers and decompression utilities
+
+Verify these candidate touchpoints against the actual source code.
+
+Compare implementing archive expansion in:
+
+- Existing ingestion or loader layer.
+- DataConnector, if applicable.
+- DataMerger.
+- CPP.
+
+Select the implementation location based on component ownership, existing execution flow, code reuse and minimum regression impact.
+
+Do not introduce a new ZIP utility if an appropriate utility already exists.
+
+Provide detailed processing examples for:
+
+- ZIP containing one XML file.
+- ZIP containing multiple XML files.
+- ZIP containing XML and non-XML entries.
+- Corrupted ZIP.
+- Duplicate filenames.
+- Partial extraction failure.
+- Archive replay or rerun.
+
+# 4. Proposed Implementation — Exact Code-Level Design
+
+For each Jira, provide a complete implementation plan.
+
+## A. Current Code
+
+Show the actual existing code snippet from the reviewed repository.
+
+Include:
+
+- Source file.
+- Class and method.
+- Branch and commit.
+- Exact line range.
+- What the code currently does.
+- Why it is relevant.
+- Identified limitation.
+
+## B. Proposed Code
+
+Show the proposed modified code or detailed implementation pseudocode immediately after the existing code.
+
+Clearly label it as proposed.
+
+Explain:
+
+- Which statement or condition changes.
+- Which logic is added.
+- Which logic is removed.
+- Which existing methods are reused.
+- Which new methods are required.
+- Why the change belongs in this location.
+- How the modified execution flow will behave.
+- How existing behavior is preserved.
+
+Use the existing OneRec Scala, Spark, Java and Maven conventions, as applicable.
+
+Do not introduce new architectural patterns, frameworks, services or dependencies without demonstrating their necessity.
+
+## C. Before and After Comparison
+
+For each individual code change, provide:
+
+| Item | Existing Implementation | Proposed Implementation |
+|---|---|---|
+| Repository and module | Actual location | Target location |
+| Class and method | Existing method | Modified or new method |
+| Code logic | Actual existing code | Proposed change |
+| Metadata | Existing configuration | Required extension |
+| Execution flow | Current behavior | Target behavior |
+| Error handling | Existing behavior | Required behavior |
+| Audit | Existing mechanism | Required changes |
+| Downstream impact | Current dependency | Proposed impact |
+
+Provide one such comparison for every affected method or configuration.
+
+## D. Exact Code Change Matrix
+
+Create one row per proposed code modification.
+
+Include:
+
+- Jira ID
+- Change ID
+- Component
+- Repository
+- Branch
+- Commit ID
+- Source file path
+- Class
+- Method
+- Existing line range
+- Exact insertion or modification point
+- Existing code snippet
+- Existing behavior
+- Proposed code snippet
+- Proposed behavior
+- Reason for change
+- Alternative considered
+- Dependencies
+- Regression impact
+- Test case
+- Evidence status
+
+For newly proposed files or methods, explicitly identify them as NEW.
+
+Never assign fabricated line numbers to proposed code.
+
+# 5. Target Execution Flow
+
+For each feature, provide:
+
+- Current-state execution diagram.
+- Proposed target-state execution diagram.
+- Sequence diagram covering component and method interactions.
+- Metadata retrieval and decision flow.
+- Success path.
+- Failure path.
+- Retry or rerun behavior.
+
+Use actual component and method names verified from the repositories.
+
+Highlight precisely where the new functionality is introduced.
+
+# 6. Metadata and Configuration Changes
+
+For every proposed metadata change, identify:
+
+- Existing table or view.
+- Existing column.
+- Existing metadata retrieval query.
+- Source file and method executing the query.
+- Existing sample configuration, if available.
+- Proposed sample configuration.
+- Required new attributes, if any.
+- Default behavior.
+- Backward compatibility.
+- Portal changes, if required.
+- Read-only SQL validation queries.
+
+Do not propose new database tables or columns unless existing metadata cannot satisfy the requirement.
+
+Do not execute database updates.
+
+# 7. Developer Execution Plan
+
+Break each feature into ordered, actionable development tasks.
+
+For every task, provide:
+
+- Task ID.
+- Objective.
+- Component.
+- Exact files and methods to modify.
+- Required code change.
+- Prerequisites.
+- Dependency on other tasks.
+- Expected output.
+- Unit test requirements.
+- Integration test requirements.
+- Estimated development effort.
+- Completion criteria.
+
+Provide a recommended implementation sequence.
+
+Separate:
+
+- Investigation and requirement clarification.
+- Code development.
+- Metadata changes.
+- Unit testing.
+- Integration testing.
+- Regression testing.
+- Deployment preparation.
+- UAT validation.
+
+Identify tasks that can be executed in parallel and tasks that must be completed sequentially.
+
+A developer should be able to follow this plan without repeating the complete investigation.
+
+# 8. Testing and Validation
+
+Provide detailed test cases for each feature covering:
+
+- Existing behavior.
+- New functionality.
+- Positive and negative scenarios.
+- Boundary conditions.
+- Failure handling.
+- Retry and rerun scenarios.
+- Concurrent processing, where applicable.
+- Duplicate-processing prevention.
+- Backward compatibility.
+- Performance.
+- Downstream regression.
+
+For each test, include input, configuration, execution steps, expected output and acceptance criteria.
+
+Identify the existing test classes that can be extended.
+
+Do not claim proposed tests have passed unless they were actually executed.
+
+# 9. Critical Architecture and Leadership Review
+
+Act as an independent technical reviewer attempting to challenge and invalidate the proposed solution.
+
+For each Jira, prepare at least 15 feature-specific technical questions with detailed evidence-backed answers.
+
+Include:
+
+- Why is this change necessary?
+- Why is it not already supported?
+- Where is the existing functionality?
+- Show the exact code.
+- Why are we changing this component?
+- Why not another component?
+- Can we solve this through configuration?
+- Why can't we reuse an existing method?
+- Why are we introducing a new class?
+- What is the minimum code change?
+- What happens if we do not implement this change?
+- What existing production reconciliations could be affected?
+- How do we prevent duplicate processing?
+- How do we recover from failure?
+- How do we prove the implementation is correct?
+
+Each answer must include supporting source references wherever applicable.
+
+Explicitly identify weaknesses in the earlier gap analysis.
+
+Do not defend an earlier recommendation if the actual source code contradicts it.
+
+# 10. Required Deliverables
+
+Create a detailed Markdown document for each Jira:
+
+1. `1422_EOD_CRMR_Technical_Design.md`
+2. `2374_Holiday_Reuse_Technical_Design.md`
+3. `2924_Intraday_Recon_Technical_Design.md`
+4. `4479_Multi_XML_ZIP_Technical_Design.md`
+
+Each document must contain:
+
+- Executive summary
+- Business requirements
+- Existing implementation
+- Existing code walkthrough
+- Current execution flow
+- Confirmed gap analysis
+- Implementation alternatives
+- Recommended technical design
+- Existing versus proposed code
+- Exact code-level changes
+- Target execution flow
+- Metadata changes
+- Developer execution plan
+- Testing strategy
+- Risks and dependencies
+- Open questions
+- Leadership technical Q&A
+- Evidence references
+
+Also create a consolidated workbook named:
+
+`OneRec_4_Feature_Implementation_Plan.xlsx`
+
+Include these worksheets:
+
+1. Feature Summary
+2. Existing Implementation
+3. Confirmed Gap Analysis
+4. Code-Level Change Matrix
+5. Existing vs Proposed Code
+6. Architecture Decisions
+7. Metadata and SQL Changes
+8. Developer Execution Plan
+9. Testing and Acceptance Criteria
+10. Leadership Technical Q&A
+11. Evidence and Open Questions
+
+Preserve the existing Jira gap analysis workbook without overwriting it.
+
+# 11. Final Quality Gate
+
+Before delivering the documents, independently review every proposed change.
+
+Verify that:
+
+- The Jira requirement has been understood correctly.
+- The relevant execution path has been established.
+- Component ownership is proven.
+- Existing functionality has been evaluated for reuse.
+- Every code reference exists in the reviewed source.
+- Existing code is distinguished from proposed code.
+- The recommendation represents the minimum necessary architectural change.
+- Outstanding assumptions are explicitly documented.
+- No unnecessary components or dependencies are introduced.
+- Developers have sufficient information to execute the implementation.
+- Leadership questions are answerable using source-code evidence.
+
+For every material finding, classify its evidence as:
+
+- Source-code confirmed
+- Configuration confirmed
+- Runtime verified
+- Business requirement confirmed
+- Inferred
+- Pending verification
+
+If repository access, branch information, Jira attachments or deployment evidence are unavailable, explicitly state what cannot be confirmed.
+
+Do not invent technical findings to make the design appear complete.
+
+This is a read-only technical investigation and implementation design exercise. Generate proposed code changes and implementation instructions, but do not modify application source code, commit changes, update databases or deploy anything.
+
+The final deliverable must allow the backend engineering lead to explain, defend and execute each feature from business requirement through exact source-code implementation.

@@ -1,11 +1,18 @@
-Risk & ControlSince joining in March, my focus has been on understanding the existing reconciliation platform, troubleshooting production issues, and improving the controls and stability of what is already in place. I spent a large part of the year investigating recurring production issues and breaks. Instead of only applying temporary workarounds, I worked on identifying the real causes and putting in more permanent fixes where possible. I reviewed key areas such as data quality checks, file arrival handling, matching logic, holiday calendar processing, and monitoring, and helped close gaps that were creating risk. Several vulnerabilities and weak points that have been causing breaks or manual effort have been strengthened. I also supported better documentation of the controls so that we can show evidence of how they are working for MCA and audit purposes. Through improved monitoring and troubleshooting, data-related breaks are being detected and cleared more effectively, and the overall reliability of the daily process has improved. I updated runbooks and troubleshooting steps based on the real issues we faced, which has made the platform easier for the team to support.
-
-
-
-Financial PerformanceSince joining in March, reducing recurring production issues and the need for repeated manual workarounds has lowered the amount of time and effort the team spends on firefighting. Strengthening monitoring, fixing root causes, and improving how breaks are handled has helped the platform run more reliably. This reduces operational drag and supports smoother daily processing without adding extra cost or headcount. The improvements made this year have contributed to better efficiency in supporting the reconciliation process
-
-
-
-
-
-Client and Franchise OutcomesSince joining in March, I have worked on making the reconciliation platform more stable and reliable for the business teams that depend on it. By troubleshooting recurring issues, reducing avoidable breaks, and improving how problems are detected and resolved, the platform has become more consistent in meeting daily processing needs. These improvements help internal clients and the broader franchise by reducing disruptions, shortening the time breaks stay open, and making the reconciliation process more predictable. The focus has been on supporting the business through a stronger and more dependable platform.
+. Risk & Control Goals — 2026 Risk & Control Goal
+- Since joining in March, I have applied Citi’s risk and control policies to my production support work on OneRec. When a reconciliation failed, I checked the affected business date, source data, and audit history to understand the impact and escalate the issue to the right team.
+- I supported Citi’s data governance expectations by raising the risk of processing an incomplete feed. For feeds arriving in several batches, I worked with the team to clarify how the source’s end-of-day marker and record count should confirm completeness.
+- I contributed to vulnerability remediation in the existing codebase and reviewed the impact of Java and Spring upgrades on the reconciliation components my team supports.
+- I traced a failed rerun to a missing archive partition. After the rerun succeeded, I recommended checking for the partition before restarting a job so support could catch the same condition earlier.
+- I documented findings and outstanding risks in Jira and daily handoffs. When application logs had expired, I requested a rerun for the affected business date so the team could verify the cause before closing the investigation.
+2. Financial Performance Goals — Financial Performance
+- I identified three long-running Spark applications and helped the team close them, releasing shared cluster resources for other reconciliation workloads.
+- I reviewed how the Core PreProcessor held resources during idle periods and recommended changes to Spark’s allocation and timeout settings to make better use of existing capacity.
+- I found that a feed could time out while its Spark transformation continued running. I proposed stopping the work for the affected feed so other feeds could continue without the timed-out job consuming resources.
+- I recognized the same memory warnings and failure pattern across two support tickets. I brought the evidence together so the team could investigate the common symptoms and avoid duplicating the analysis.
+- I narrowed the investigation of a reported reconciliation break by spotting a date-format difference between the two source feeds. This gave the feed team a specific issue to verify before engineering spent time changing the preprocessor.
+3. Client & Franchise Outcomes Goals — Adherence to Technology Manifestos for High-Quality Delivery
+- I supported the team during EZ versus OneRec testing by comparing match counts and reviewing examples of records that produced different results. This helped us explain discrepancies and identify which ones needed a code or configuration review.
+- I also supported testing as reconciliation processing moved from the legacy codebase to the new codebase. I used the legacy results as a baseline and helped investigate cases where the new code handled the same input differently.
+- I applied Citi’s Technology Manifesto focus on quality by tracing a drop in eligible matches to code that used a hardcoded delimiter. I helped validate the correction in user acceptance testing (UAT) using the affected feed.
+- I investigated an amount-parsing issue and found that the transformation expected a different field name from the one the feed supplied. I verified the correction in UAT against the data that had exposed the issue.
+- I documented how the Core PreProcessor handles transformations, pagination, and sorting, and shared troubleshooting findings during team handoffs. This gave colleagues a practical reference for tracing issues through the existing platform.

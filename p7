@@ -1,0 +1,124 @@
+Review and revise the Phase 2 Tasks 1–2 draft before implementation.
+
+Architecture review has identified the following mandatory corrections.
+
+### Decisions
+
+- Retain the existing STREAMING execution architecture for this workstream.
+- Reuse the existing runWithTimeout and Spark job-group mechanisms.
+- Share timeout implementation between execution modes where safe, but preserve current BATCH activation behavior.
+- Enable STREAMING timeout through explicit configuration for UAT validation.
+- Retain the existing effective worker-count default and support configuration up to 50.
+- Do not introduce new dependencies.
+- Repository access remains read-only. Produce implementation-ready patches for application through the local development agent.
+
+### Correction 1: Executor architecture
+
+Do not create a new single-thread executor per feed.
+
+Design one application-owned bounded ThreadPoolExecutor for actual feed processing and one shared ScheduledThreadPoolExecutor for timeout monitoring.
+
+Avoid nested submission followed by blocking waits within the same worker pool.
+
+Use named threads, deterministic shutdown, explicit queue capacity and rejection handling.
+
+Ensure cancelled timeout registrations are removed from the scheduler queue.
+
+### Correction 2: Bounded memory
+
+Replace the proposed rows.map followed by futures.foreach with bounded submission and completion handling.
+
+Do not retain N futures for N pending feeds.
+
+Evaluate ExecutorCompletionService or an equivalent bounded completion mechanism.
+
+Maintain O(P + Q) execution-tracking memory.
+
+Identify whether the input rows are already fully materialized and whether bounded discovery or pagination is required to achieve end-to-end bounded memory.
+
+Document submission, completion and cancellation complexity.
+
+### Correction 3: Cancellation correctness
+
+A cancelled Future does not prove that the underlying work has terminated.
+
+Implement cooperative cancellation and existing Spark job-group cancellation.
+
+Prevent new Spark actions from starting after cancellation.
+
+Verify interruptOnCancel behavior against the installed Spark and Hadoop versions.
+
+Do not release worker or workload capacity until the actual execution has safely terminated.
+
+Handle blocked JDBC and HDFS operations explicitly.
+
+Define behavior when cancellation does not complete within the configured grace period. Do not permit unlimited replacement workers.
+
+### Correction 4: Output and audit consistency
+
+Trace FileProcessor.processFile, savePrqtDataframe, moveFileFrmSrcToArchive and all related audit operations.
+
+Checking a cancellation token immediately before writing is insufficient to eliminate commit races.
+
+Design an explicit lifecycle for processing, cancellation, output publication and terminal audit state.
+
+Define how timeout-versus-commit races are resolved.
+
+Preserve downstream output contracts.
+
+Prevent cancelled attempts from publishing successful output.
+
+Do not archive or delete input while unresolved execution can still modify it.
+
+Document recovery for failure between output publication, audit update and archival.
+
+### Correction 5: STREAMING recovery
+
+Verify the existing rate source and foreachBatch implementation.
+
+The rate-source checkpoint does not independently track individual input files.
+
+Document the existing durable file ownership and recovery mechanism.
+
+Validate idempotency at feed-execution level rather than relying only on micro-batch ID.
+
+Ensure foreachBatch cannot report completion while work is unresolved, unless a durable and recoverable handoff has occurred.
+
+Do not replace the existing streaming discovery architecture in this workstream.
+
+### Correction 6: Shared .ok deletion
+
+Identify both launch scripts, exact deletion paths, marker ownership and potential cross-mode interference.
+
+Recommend the minimum safe isolation change.
+
+Do not delete shared markers belonging to another execution mode.
+
+Treat unresolved marker ownership as a release blocker.
+
+### Correction 7: Continue remaining tasks
+
+Proceed with drafting Task 3, Oracle query reduction, and Task 4, indexed rerun lookup.
+
+Produce source-level evidence and before-versus-after complexity analysis.
+
+### Required output
+
+Provide:
+
+1. Revised design.
+2. Exact source files and methods requiring changes.
+3. Complete implementation-ready unified diffs.
+4. Required imports and configuration changes.
+5. Thread-safety analysis.
+6. Big O time and space complexity analysis.
+7. Failure and recovery scenarios.
+8. Automated test code.
+9. Exact Maven build and test commands based on the repository configuration.
+10. Known limitations and remaining blockers.
+
+Verify all proposed APIs against the actual Java, Scala and Spark versions in the repository.
+
+Clearly label the patches as not applied, not compiled and not tested.
+
+Do not claim implementation completion until local compilation and testing evidence are available.

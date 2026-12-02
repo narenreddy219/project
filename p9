@@ -1,0 +1,45 @@
+# Phase 3 — Workload Classification Correction
+
+OneRec already supports exactly four workload classifications:
+
+- UltraLightWeight
+- LightWeight
+- MediumWeight
+- HeavyWeight
+
+Correct all Phase 3 design documents, implementation plans, configuration proposals and test cases to reflect these existing classifications.
+
+Inspect the actual repository to determine the exact enum values, capitalization, metadata attributes, classification logic and existing consumers.
+
+Do not introduce Small, Heavy or any additional workload classifications.
+
+Reuse the existing classification model.
+
+Use the following initial configurable admission weights for benchmarking:
+
+- UltraLightWeight: 1
+- LightWeight: 2
+- MediumWeight: 5
+- HeavyWeight: 10
+
+Maximum supported worker count: 50.
+
+Initial benchmark capacity: 50 permits.
+
+Preserve the existing effective worker count by default.
+
+Validate whether the existing workload classification reflects ReconEngine complexity or CPP transformation complexity. Do not blindly equate reconciliation classification with CPP resource consumption.
+
+Evaluate existing input size, transformation complexity and historical execution metrics without introducing additional expensive Spark actions.
+
+Implement weighted admission, bounded queues, fairness, backpressure and starvation prevention using the existing Phase 2 worker pool.
+
+Maintain O(1) average classification lookup and O(1) amortized queue operations where applicable.
+
+All weights must be externally configurable and validated.
+
+Keep workload admission independent of Spark executor allocation. Use native YARN dynamic allocation for physical compute scaling.
+
+Update the Phase 3 implementation and proceed with all previously approved engineering, testing, reliability and packaging requirements.
+
+Do not commit, push or deploy without approval.

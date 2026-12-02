@@ -1,0 +1,201 @@
+# Phase 4 — CPP Write Path and Distributed Spark Performance Engineering
+
+Act as a Principal Apache Spark performance engineer with expertise in Scala, Hadoop YARN, Parquet, Structured Streaming and distributed algorithm optimization.
+
+Phase 2 and Phase 3 have been implemented locally.
+
+Read all existing architecture documents, implementation instructions, previous phase changes and test results before proceeding.
+
+## Objective
+
+Optimize the existing CPP transformation and Parquet write path to minimize:
+
+- End-to-end execution time.
+- CPU consumption.
+- Memory consumption.
+- Shuffle read and write.
+- Disk spill.
+- Garbage collection.
+- HDFS operations.
+- Small-file generation.
+- Unnecessary Spark job execution.
+
+Preserve existing business logic, output contracts and reconciliation results.
+
+## Task 1 — Verify previous phase integration
+
+Review the actual Phase 2 and Phase 3 implementation.
+
+Verify bounded admission, weighted resource allocation, worker-pool lifecycle, starvation prevention, cancellation, permit release and backpressure.
+
+Confirm that unresolved partial-output, marker ownership and recovery issues are not being carried forward unnoticed.
+
+Run relevant existing tests.
+
+## Task 2 — Analyze the existing write path
+
+Trace the actual execution path from DataFrame creation to transformation, persistence, partitioning, Parquet writing, output commit, Oracle audit and archival.
+
+Identify all:
+
+- count operations.
+- collect operations.
+- repartition operations.
+- coalesce operations.
+- cache and persist operations.
+- checkpoint operations.
+- unpersist operations.
+- joins and sorts.
+- Parquet write modes.
+- Compression settings.
+- HDFS rename and deletion operations.
+
+Provide source-level evidence for each finding.
+
+Specifically investigate the repeated fixed repartitioning identified during discovery.
+
+Determine whether repartitioning occurs multiple times in the same feed execution.
+
+Determine whether the reported write duration includes upstream lazy transformation execution.
+
+## Task 3 — Adaptive partition strategy
+
+Replace unnecessary fixed repartitioning with a configurable, workload-aware strategy where functional equivalence can be demonstrated.
+
+Consider:
+
+- Existing partition count.
+- Input size.
+- Historical compressed output size.
+- Workload classification.
+- Available executor cores.
+- Data skew.
+- Target output file size.
+- Downstream file-count requirements.
+
+Prefer preserving existing partitioning when suitable.
+
+Use coalesce when reducing partitions is appropriate.
+
+Use repartition only when redistribution or increased parallelism is justified.
+
+Do not introduce additional full-data scans solely to calculate partition counts.
+
+Evaluate target Parquet file sizes of 128 MiB, 256 MiB and 512 MiB through benchmarking.
+
+Do not hardcode a single partition count for every workload.
+
+## Task 4 — Spark execution optimization
+
+Investigate repeated DataFrame materialization and unnecessary recomputation.
+
+Remove redundant Spark actions where business semantics permit.
+
+Evaluate selective persistence when the same expensive DataFrame is reused.
+
+Ensure deterministic unpersist behavior in success, failure and cancellation paths.
+
+Prefer native Spark SQL expressions over UDFs where functional equivalence is established.
+
+Evaluate broadcast joins, shuffle partition sizing and AQE against the installed Spark version.
+
+Distinguish batch DataFrame execution inside foreachBatch from the streaming query itself when evaluating AQE support.
+
+## Task 5 — Output consistency
+
+Investigate current Parquet append and overwrite behavior.
+
+Resolve risks involving partial output, duplicate writes, cancellation during commit and failure between output publication and Oracle audit.
+
+Evaluate isolated staging and safe publication using existing HDFS-compatible mechanisms.
+
+Preserve downstream directory structure and output contracts.
+
+Do not introduce storage-specific logic into common transformation components unnecessarily.
+
+Maintain future compatibility with S3 and Databricks.
+
+## Task 6 — Cluster performance
+
+Review and propose validated configurations for:
+
+- Dynamic allocation.
+- Minimum, initial and maximum executors.
+- Executor idle timeout.
+- Scheduler backlog timeout.
+- Shuffle preservation.
+- FAIR scheduling.
+- Executor cores.
+- Driver and executor memory.
+- Memory overhead.
+- Adaptive query execution.
+- Shuffle partitions.
+- Parquet compression.
+
+Do not modify production configuration.
+
+Keep all proposed settings configurable and document their compatibility with the installed Spark runtime.
+
+Do not implement a custom infrastructure autoscaler.
+
+## Task 7 — Big O analysis
+
+Document current and proposed time and space complexity for every modified critical path.
+
+Include:
+
+- Number of complete dataset scans.
+- Number of shuffle operations.
+- Computational complexity.
+- Driver memory complexity.
+- Executor memory requirements.
+- Network communication cost.
+- Disk I/O cost.
+- Output file generation complexity.
+
+Avoid optimizations that merely shift the bottleneck to another component.
+
+## Task 8 — Testing
+
+Add or extend automated tests covering:
+
+- Small, lightweight, heavy and heavyweight workloads.
+- Adaptive partition selection.
+- Empty and small datasets.
+- Skewed datasets.
+- Existing output schema and record equivalence.
+- Write failure.
+- Cancellation during writing.
+- Partial-output recovery.
+- Concurrent writes.
+- Backward compatibility.
+- Configuration validation.
+
+Run the relevant Maven build and all locally executable tests.
+
+Clearly distinguish local test results from Hadoop UAT validation.
+
+## Deliverables
+
+Provide:
+
+1. Verified current write-path execution flow.
+2. Identified performance bottlenecks with source references.
+3. Implemented optimizations and rationale.
+4. Before-versus-after complexity analysis.
+5. Spark execution-plan comparison where available.
+6. Configuration changes.
+7. Source files modified.
+8. Automated test results.
+9. UAT benchmark plan.
+10. Remaining risks and limitations.
+
+Follow existing Scala and Maven conventions.
+
+Reuse the existing writer and transformation framework wherever possible.
+
+Do not introduce unnecessary classes, dependencies or abstractions.
+
+Do not commit, push or deploy without approval.
+
+Do not claim measured performance improvements unless actual benchmark evidence is available.

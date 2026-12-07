@@ -1,0 +1,71 @@
+Since **Stylus Space already has environment access through Squad**, give it a **repository-first implementation prompt**. The project tree we discussed is a proposed layout. Stylus should first locate the actual OneRec modules, inspect their Maven and deployment conventions, and use that evidence to decide where the watcher belongs.
+
+**Copy this into Stylus Space:**
+
+---
+
+## Implement the OneRec file watcher POC using the connected Squad environment
+
+Use your existing Squad access to inspect the OneRec repositories, configuration, and deployment scripts. Then **implement and test** a Maven-driven Spark/Scala file watcher POC in the appropriate development workspace. The primary deliverable is working code demonstrating **metadata-controlled file readiness**. Continue from discovery into implementation without waiting for approval on routine coding decisions.
+
+### 1. Trace one existing feed before writing code
+
+Start from **Feed Services Mapping → One Ops FW**. Use feed `26547` from the supplied example as a lookup aid if it is available in the connected environment. Trace how its configuration travels from the UI or metadata export to the runtime consumer. Distinguish the OneRec feed ID from the OneOps watcher feed ID.
+
+Find and record the following evidence:
+
+| Investigate | Evidence to capture |
+|---|---|
+| **Repository and module** | Identify the repository that should own the watcher. Check how OneRec services are organized following the TeamCity-to-Lightspeed migration. Record the module, parent POM, and a comparable Spark/Scala entry point. |
+| **AutoSys → KSH → Spark** | Locate an existing launcher. Trace how it selects local/UAT/PROD configuration, resolves `application.conf`, sets Spark deploy mode, passes application arguments, and propagates the exit code. |
+| **Feed metadata** | Identify the actual field names, types, and loading path for feed status, data file pattern, control file pattern, maximum file size, execution mode, and feed date derivation. Establish what blank fields mean where the code defines that behavior. |
+| **Existing DataMerger logic** | Trace filename matching, `.ok` pairing, date extraction, batch identification, and ready-folder pickup. Identify what can be called directly, what is private to DataMerger, and what the watcher must implement. |
+| **NAS and HDFS handoff** | Locate configured landing, rejection/quarantine, staging, ready, and archive paths. Confirm which component creates the incoming `.ok`, whether it represents a file or batch, and what downstream actually watches. |
+
+For each verified behavior, cite **repository, branch or commit, file path, class or method, and line number**. Follow callers far enough to show that the code runs on the relevant path. If a production contract is unavailable, record the specific gap and continue with an explicit local fixture.
+
+### 2. Implement the watcher around one clear responsibility
+
+For each discovered NAS delivery, answer **“Is this file ready according to this feed’s metadata?”** Keep the decision logic callable without Spark or filesystem access so the rules can be tested directly.
+
+Implement this flow:
+
+1. **Launch one scan.** AutoSys invokes KSH. KSH selects the environment and launches the Spark/Scala application using the project’s existing configuration convention.
+2. **Load the active feed rules.** Take one consistent metadata snapshot per scan. Keep environment paths in `application.conf` and per-feed rules in metadata. Changing a file-size limit or marker pattern must take effect on the next metadata load using the same JAR.
+3. **Discover candidate files on NAS.** The upstream SFTP/NDM service delivers to NAS. Poll the agreed landing location. Keep one evaluation entry point that a future event-driven adapter can also use.
+4. **Establish ownership and pair the marker.** Match data and control files to the same feed and delivery identity. Where applicable, include COB and sequence. In a shared directory, leave unrelated files untouched. A marker for yesterday’s delivery must never release today’s file.
+5. **Evaluate readiness in order.** While the producer’s completion marker is missing, return `Waiting`. After the correct marker arrives, apply the configured file-level checks. Return `Ready` or `Rejected` with a reason. A metadata error or an inaccessible NAS path is an operational condition and must preserve the source.
+6. **Quarantine identified rejects.** Move only the delivery the watcher can positively associate with the feed. Record the rule, observed value, configured limit, and quarantine outcome.
+7. **Hand accepted files to the HDFS publisher.** A file-level `Ready` decision makes the file eligible for its batch. Publish only after the verified batch-completion condition is met. If the environment does not establish that condition, use an explicit expected-member list for the local POC and label it as a fixture. **`Max File Count Per Day` is a ceiling, not evidence of batch completion.**
+
+For business dates, reuse verified OneRec logic for `T`, `T−1`, `T−2`, weekends, and holiday calendars where available. If a feed requires a date rule that cannot be resolved, hold the affected delivery and report why.
+
+### 3. Implement the NAS-to-HDFS handoff with explicit process ownership
+
+The proposed POC baseline is **YARN client mode with the Spark driver on a NAS-mounted edge node**. Verify the existing launcher and permissions before presenting this as an environment fact. Place NAS listing, marker checks, and NAS reads in driver-side code for this baseline. A closure submitted to an executor must not open the edge node’s local mount unless worker access has been independently verified.
+
+Stream each accepted file directly from NAS into its batch’s HDFS staging location. Copy in bounded groups and verify all expected members before moving the completed batch into the downstream ready location. Record what verification is performed: byte count and content checksum are different controls. Archive only after successful publication. Cover the restart window where publication succeeds but archival is interrupted, including whether downstream pickup can remove the ready directory before the next scan.
+
+### 4. Keep the complete build and deployment assets together
+
+Include the Maven build, Scala sources, tests, KSH launcher, local/UAT/PROD `application.conf` files, sample metadata, and packaging instructions in the project. Follow the verified OneRec package names and parent build conventions. Reuse the existing deployment packaging mechanism if it already ships configuration and scripts alongside the JAR.
+
+The extracted distribution must support a local run through the **same launcher entry point** used by AutoSys. The launcher must resolve files relative to the installation directory when invoked from another working directory.
+
+### 5. Prove the behavior with executable tests
+
+| Scenario | Required evidence |
+|---|---|
+| **Metadata controls the result** | In isolated runs, evaluate the same completed 16,000-byte file with limits of 15,000 and 20,000 bytes. Show `Rejected`, then `Ready`, using the same JAR. |
+| **Producer is still transferring** | Withhold the matching `.ok`. Show `Waiting` and confirm the source remains untouched, even if its current size exceeds the configured limit. |
+| **Wrong marker or unrelated feed** | Supply a wrong-COB marker and a different feed’s file. Show that neither releases the candidate or triggers an unrelated quarantine. |
+| **Incomplete batch** | Supply two of three expected members. Show individual readiness decisions and an empty downstream ready location. |
+| **Copy failure and retry** | Interrupt the staging copy after one member. Show that retry produces exactly one complete published batch. |
+| **Publication succeeded; archive failed** | Restart and show that archival completes without publishing a second batch. |
+| **Build and launcher** | Run the module’s Maven verification command and the packaged local KSH demonstration. Report commands, test counts, exit status, and observable outcomes. |
+
+### 6. Return an implementation handoff suitable for technical review
+
+Provide the **verified call chain** from KSH through the Scala entry point, metadata loading, readiness evaluation, quarantine, HDFS publication, and audit. List the changed files and identify which behavior was reused versus newly implemented. Map **VAL-01 through VAL-15** to their actual execution points and mark each `implemented`, `simulated`, or `pending`, with a test or source reference for each implementation claim.
+
+Conclude with the small set of decisions still requiring OneOps or DataMerger confirmation. The highest-priority questions are **who owns each `.ok`, what proves a batch complete, and what downstream observation makes the delivery visible**. Keep local test evidence and UAT verification results clearly identified.

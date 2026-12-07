@@ -1,0 +1,21 @@
+Work directly in the existing one-rec-filewatcher/ReconFileWatcher Maven module shown in IntelliJ. Make this project runnable and demonstrate one complete file delivery on localhost. Then run the same test against an approved NAS test directory if the connected environment exposes one. Preserve the current package structure and extend the existing code.
+
+1. Establish the actual build and entry point. Read pom.xml, assembly.xml, Scan.scala, FileWatcherCore.scala, BatchPublisher.scala, the existing launcher under src/main/resources/scripts, and both existing specs. Run mvn clean verify from the directory containing the module POM. Record the compiler result and number of tests executed. The screenshot shows “No Scala SDK in module.” Use the Maven result to determine whether there is a build failure or an IntelliJ import issue. Also inspect Surefire/ScalaTest configuration: a green build with zero executed specs is insufficient.
+
+2. Wire up the existing local configuration. Use src/main/resources/conf/application-local.conf, metadata/feed_rules.csv, and metadata/expected_batches.csv. Read their actual keys and headers before editing. Trace how Scan loads those resources, obtains its landing directory, and calls the core and publisher. Resolve the launcher’s paths relative to its installation directory so it works when AutoSys or a developer calls it from another directory. Print the exact tested launch command in the README.
+
+3. Add one repeatable localhost smoke test. Create a fresh temporary directory per run with isolated landing, quarantine, staging, ready, and archive paths. Run the real application entry point using Spark local[2] and the Hadoop local filesystem for the destination. Generate synthetic filenames that match the actual pattern syntax in FileWatcherCore.scala and the CSV fixture. Exercise the following sequence through the launcher:
+Step	Action	Assertion
+1	Place a valid data file in landing without its .ok.	Decision is Waiting. The data stays in place and ready remains empty.
+2	Add a marker for a different COB date and a file owned by another feed.	The wrong marker cannot release the file. The unrelated file stays untouched.
+3	Add the correct marker while another expected batch member is missing.	The individual file is Ready; downstream still sees no published batch.
+4	Add the remaining expected member and its marker.	Exactly one complete batch appears in ready. Compare published bytes against the original fixture and verify archival.
+5	Run the same scan again.	No second publication or duplicate archive is created.
+6	In separate fresh runs, submit the same completed 16,000-byte file with limits of 15,000 and 20,000 bytes.	The first run quarantines the file with its rejection reason. The second accepts it. Use the same compiled JAR.
+Add a targeted failure test to the existing BatchPublisherSpec: interrupt a copy after one member reaches staging. Assert that downstream sees no partial batch and that a retry publishes one complete delivery.
+
+4. Run the NAS integration check if the mount is available. Use a dedicated test subdirectory and synthetic deliveries. Run under the identity intended to launch the watcher. Verify that the driver can list the NAS directory, read the data and marker, and perform the required archive and quarantine moves. If HDFS test paths are available, exercise staging and ready publication on the same HDFS filesystem. Record NAS → local and NAS → HDFS as distinct results. If the mount is unavailable, report the exact missing path or permission and retain the localhost evidence.
+
+5. Return the working result. Provide the changed files, tested launcher command, Maven test count, and observed outcomes. Include one verified call chain with source lines: launcher → Scan → readiness decision → BatchPublisher → ready path. Clearly identify which parts passed on localhost and which passed using an actual NAS mount.
+
+Definition of done: A developer can build the existing module, launch its packaged script from a different working directory, watch a file wait for its matching .ok, and verify exactly one complete delivery in ready after a second scan.
